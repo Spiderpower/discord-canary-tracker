@@ -1,0 +1,36 @@
+name: Track Discord Canary
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 minutes
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: track
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check for a new build
+        id: track
+        run: |
+          build=$(python3 scripts/track.py)
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - name: Commit if changed
+        if: steps.track.outputs.build != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add current.js assets.txt build.json
+          hash=$(python3 -c "import json;print(json.load(open('build.json'))['version_hash'])")
+          git commit -m "Canary build ${{ steps.track.outputs.build }} (${hash})"
+          git push
